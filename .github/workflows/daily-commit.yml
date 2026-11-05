@@ -1,0 +1,39 @@
+name: Daily commit
+
+on:
+  schedule:
+    - cron: "5 7 * * *"   # 7h05 UTC (9h05 Paris en été)
+    - cron: "5 8 * * *"   # 8h05 UTC (9h05 Paris en hiver)
+  workflow_dispatch:       # lancement manuel pour tester
+
+permissions:
+  contents: write
+
+jobs:
+  commit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Vérifier qu'il est bien 9h à Paris
+        id: heure
+        run: |
+          HEURE=$(TZ=Europe/Paris date +%H)
+          if [ "$HEURE" = "09" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "go=true" >> $GITHUB_OUTPUT
+          else
+            echo "go=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Mettre à jour le fichier de log
+        if: steps.heure.outputs.go == 'true'
+        run: echo "Mise à jour du $(TZ=Europe/Paris date +'%d/%m/%Y à %H:%M') (Paris)" >> log.txt
+
+      - name: Commit et push
+        if: steps.heure.outputs.go == 'true'
+        run: |
+          git config user.name "SoenDevs"
+          git config user.email "220478891+SoenDevs@users.noreply.github.com"
+          git add log.txt
+          git commit -m "chore: daily update $(TZ=Europe/Paris date +'%Y-%m-%d')"
+          git push
