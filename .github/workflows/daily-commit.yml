@@ -2,35 +2,43 @@ name: Daily commit
 
 on:
   schedule:
-    - cron: "5 7 * * *"   # 7h05 UTC (9h05 Paris en été)
-    - cron: "5 8 * * *"   # 8h05 UTC (9h05 Paris en hiver)
+    - cron: "5 7 * * *"   # 7h05 UTC (le run peut être retardé par GitHub, ce n'est pas grave)
   workflow_dispatch:       # lancement manuel pour tester
 
 permissions:
   contents: write
+
+concurrency:
+  group: daily-commit
+  cancel-in-progress: false
 
 jobs:
   commit:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # nécessaire pour lire l'historique des commits
 
-      - name: Vérifier qu'il est bien 9h à Paris
-        id: heure
+      - name: Vérifier si on a déjà commité aujourd'hui
+        id: check
         run: |
-          HEURE=$(TZ=Europe/Paris date +%H)
-          if [ "$HEURE" = "09" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "go=true" >> $GITHUB_OUTPUT
+          AUJOURDHUI=$(TZ=Europe/Paris date +%Y-%m-%d)
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          elif git log --grep="daily update $AUJOURDHUI" --fixed-strings --oneline | grep -q .; then
+            echo "Déjà commité aujourd'hui ($AUJOURDHUI), rien à faire."
+            echo "go=false" >> "$GITHUB_OUTPUT"
           else
-            echo "go=false" >> $GITHUB_OUTPUT
+            echo "go=true" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Mettre à jour le fichier de log
-        if: steps.heure.outputs.go == 'true'
+        if: steps.check.outputs.go == 'true'
         run: echo "Mise à jour du $(TZ=Europe/Paris date +'%d/%m/%Y à %H:%M') (Paris)" >> log.txt
 
       - name: Commit et push
-        if: steps.heure.outputs.go == 'true'
+        if: steps.check.outputs.go == 'true'
         run: |
           git config user.name "SoenDevs"
           git config user.email "220478891+SoenDevs@users.noreply.github.com"
